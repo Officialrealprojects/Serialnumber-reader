@@ -285,9 +285,15 @@ h4{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:7px}
       <label class="mut hide" id="xemptyrow" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="xempty">Ta med lediga platser (visar exakt vilka platser som är tomma på halvfulla pallar)</label>
       <div class="mut" id="planinfo" style="margin-top:6px"></div>
     </div>
+    <div class="card">
+      <div class="row" style="margin-top:0"><input type="search" id="lq" placeholder="Sök serienummer" inputmode="numeric" style="flex:2"><select id="lf" aria-label="Visa"><option value="all">Alla lås</option><option value="dup">Dubbletter</option><option value="bad">Bryter mot villkor</option><option value="wl">På varningslistan</option><option value="nopl">Utan plats</option><option value="today">Skannade i dag</option><option value="imp">Importerade</option></select></div>
+      <div class="row"><select id="lp" aria-label="Pall eller back" style="flex:2"></select><select id="lz" aria-label="Våning" class="hide"></select><select id="ls" aria-label="Sortering"><option value="new">Senast först</option><option value="old">Äldst först</option><option value="ser">Serienummer</option><option value="pos">Plats</option></select></div>
+      <div class="row" style="justify-content:space-between;align-items:center"><span class="mut" id="linfo"></span><button class="sec fit hide" id="lclr">Rensa filter</button></div>
+    </div>
     <div class="card" style="overflow-x:auto">
       <table><thead><tr><th><input type="checkbox" id="all"></th><th>Serienummer</th><th>Plats</th><th>Datum &amp; tid</th><th>Av</th><th></th></tr></thead><tbody id="rows"></tbody></table>
       <div id="empty" class="mut" style="padding:10px">Inga koder ännu.</div>
+      <div class="row hide" id="lpager" style="justify-content:center;align-items:center"><button class="sec fit" id="lprev">◀ Föregående</button><span class="mut" id="lpage" style="min-width:110px;text-align:center"></span><button class="sec fit" id="lnext">Nästa ▶</button></div>
     </div>
   </div>
 </div>
@@ -449,11 +455,39 @@ function subscribe() {
   if (S.ch) db.removeChannel(S.ch);
   S.ch = db.channel("scans-" + S.code).on("postgres_changes", { event: "*", schema: "public", table: "scans" }, () => load()).subscribe();
 }
+const LF = { q: "", f: "all", p: "", z: 0, s: "new", page: 0 }, PER = 50; // listans filter och sida (50 lås per sida)
+function listRows(counts) { // låsen som passar filtret, sorterade
+  const q = LF.q.replace(/\s+/g, "").toUpperCase(), day = new Date().toDateString();
+  let a = S.scans.filter(r => {
+    if (q && !String(r.serial).toUpperCase().includes(q)) return false;
+    if (LF.f === "dup" && !(counts[r.serial] > 1)) return false; if (LF.f === "bad" && !over(r.serial)) return false; if (LF.f === "wl" && !watched(r.serial)) return false;
+    if (LF.f === "nopl" && r.slot != null && pallOf(r.slot)) return false; if (LF.f === "today" && new Date(r.scanned_at).toDateString() !== day) return false; if (LF.f === "imp" && r.method !== "Import") return false;
+    if (LF.p) { const k = kOf(+LF.p); if (r.slot == null || pallOf(r.slot) !== k) return false; if (LF.z) { const p = pos(r.slot); if (!p || p.z !== LF.z) return false; } }
+    return true; });
+  const t = r => Date.parse(r.scanned_at) || 0;
+  if (LF.s === "old") a.sort((x, y) => t(x) - t(y)); else if (LF.s === "ser") a.sort((x, y) => String(x.serial).localeCompare(String(y.serial), "sv", { numeric: true }));
+  else if (LF.s === "pos") a.sort((x, y) => (x.slot ?? 1e15) - (y.slot ?? 1e15)); else a.sort((x, y) => t(y) - t(x));
+  if (LF.f === "dup" && LF.s === "new") a.sort((x, y) => String(x.serial).localeCompare(String(y.serial), "sv", { numeric: true }) || t(y) - t(x)); // dubbletter bredvid varandra
+  return a;
+}
+function renderFilt() {
+  const ps = $("lp"), cur = LF.p; const n = k => S.scans.filter(r => r.slot != null && pallOf(r.slot) === k).length;
+  ps.innerHTML = opts([["", `Alla ${word(true)}`], ...S.pals.map((d, i) => [String(d.id), `${palName(i + 1)}${whTxt(i + 1)} · ${n(i + 1)} lås`])], cur);
+  if (cur && !kOf(+cur)) { LF.p = ""; LF.z = 0; ps.value = ""; }
+  const k = LF.p ? kOf(+LF.p) : 0, d = k && palAt(k), zs = $("lz");
+  zs.classList.toggle("hide", !k || !d || d.u || d.z < 2);
+  if (k && d && !d.u) zs.innerHTML = opts([["0", "Alla våningar"], ...Array.from({ length: d.z }, (_, i) => [String(i + 1), `Våning ${i + 1}`])], String(LF.z));
+}
 function render() {
-  $("cnt").textContent = S.scans.length; $("empty").classList.toggle("hide", S.scans.length > 0);
+  $("cnt").textContent = S.scans.length;
   const counts = {}; S.scans.forEach(r => counts[r.serial] = (counts[r.serial] || 0) + 1);
+  renderFilt(); const rows = listRows(counts), pages = Math.max(1, Math.ceil(rows.length / PER)); LF.page = clamp(LF.page, 0, pages - 1);
+  const filt = LF.q || LF.f !== "all" || LF.p; S.view = rows;
+  $("empty").textContent = S.scans.length ? "Inga lås matchar filtret." : "Inga koder ännu."; $("empty").classList.toggle("hide", rows.length > 0);
+  $("linfo").textContent = rows.length ? `Visar ${LF.page * PER + 1}–${Math.min(rows.length, (LF.page + 1) * PER)} av ${rows.length}${filt ? ` (filtrerat av ${S.scans.length})` : ""}` : (filt ? `0 av ${S.scans.length}` : "");
+  $("lclr").classList.toggle("hide", !filt); $("lpager").classList.toggle("hide", pages < 2); $("lpage").textContent = `Sida ${LF.page + 1} av ${pages}`; $("lprev").disabled = LF.page === 0; $("lnext").disabled = LF.page >= pages - 1;
   const tb = $("rows"); tb.innerHTML = "";
-  S.scans.forEach(r => {
+  rows.slice(LF.page * PER, LF.page * PER + PER).forEach(r => {
     const tr = document.createElement("tr");
     const c = document.createElement("td"); const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = S.sel.has(r.id);
     cb.onchange = () => { cb.checked ? S.sel.add(r.id) : S.sel.delete(r.id); upd(); }; c.appendChild(cb);
@@ -471,8 +505,13 @@ function render() {
     tr.append(c, s, pz, t, b, ed); tb.appendChild(tr);
   }); upd(); renderPall(); renderPlans(); renderAct(); renderNext(); renderWh();
 }
-function upd() { $("del").textContent = `Ta bort (${S.sel.size})`; $("del").disabled = !S.sel.size; $("all").checked = S.scans.length > 0 && S.sel.size === S.scans.length; }
-$("all").onchange = e => { S.sel = e.target.checked ? new Set(S.scans.map(r => r.id)) : new Set(); render(); };
+function upd() { const v = S.view || S.scans; $("del").textContent = `Ta bort (${S.sel.size})`; $("del").disabled = !S.sel.size; $("all").checked = v.length > 0 && v.every(r => S.sel.has(r.id)); $("all").title = `Markera alla ${v.length} som visas av filtret`; }
+$("all").onchange = e => { const v = S.view || S.scans; if (e.target.checked) v.forEach(r => S.sel.add(r.id)); else v.forEach(r => S.sel.delete(r.id)); render(); }; // markerar alla som passar filtret (alla sidor)
+const lf = (k, v) => { LF[k] = v; LF.page = 0; if (k === "p") LF.z = 0; render(); };
+$("lq").oninput = e => lf("q", e.target.value); $("lf").onchange = e => lf("f", e.target.value); $("lp").onchange = e => lf("p", e.target.value); $("lz").onchange = e => lf("z", +e.target.value); $("ls").onchange = e => lf("s", e.target.value);
+$("lclr").onclick = () => { Object.assign(LF, { q: "", f: "all", p: "", z: 0, page: 0 }); $("lq").value = ""; $("lf").value = "all"; render(); };
+const lgo = d => { LF.page += d; render(); $("rows").closest(".card").scrollIntoView({ block: "start", behavior: "smooth" }); };
+$("lprev").onclick = () => lgo(-1); $("lnext").onclick = () => lgo(1);
 
 const typLen = () => { // vanligaste längden på redan sparade serienummer (0 = okänt)
   const c = {}; let n = 0; S.scans.forEach(r => { if (/^\d+$/.test(r.serial)) { c[r.serial.length] = (c[r.serial.length] || 0) + 1; n++; } });
@@ -1234,10 +1273,10 @@ function wavUrl(parts) {
   for (let i = 0; i < len; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 32767, true);
   return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
 }
-try { for (const k in SOUNDS) { const a = new Audio(wavUrl(SOUNDS[k])); a.preload = "auto"; SND.el[k] = a; } } catch (e) { console.warn("ljud", e); }
+try { for (const k in SOUNDS) { const u = wavUrl(SOUNDS[k]); SND.el[k] = Array.from({ length: 4 }, () => { const a = new Audio(u); a.preload = "auto"; return a; }); } } catch (e) { console.warn("ljud", e); } // 4 spelare per ljud: snabba skanningar efter varandra hörs alla
 function sndUnlock() { // Safari kräver att varje ljud startas en gång vid en tryckning; därefter kan de spelas när ett lås skannas
   if (SND.unlocked || SND.mode === "off") return; SND.unlocked = true;
-  for (const a of Object.values(SND.el)) { a.muted = true; a.__want = false; const p = a.play(); if (p && p.then) p.then(() => { if (!a.__want) { a.pause(); a.currentTime = 0; } a.muted = false; }).catch(() => { a.muted = false; SND.unlocked = false; }); else a.muted = false; }
+  for (const a of Object.values(SND.el).flat()) { a.muted = true; a.__want = false; const p = a.play(); if (p && p.then) p.then(() => { if (!a.__want) { a.pause(); a.currentTime = 0; } a.muted = false; }).catch(() => { a.muted = false; SND.unlocked = false; }); else a.muted = false; }
   sndCtx();
 }
 function sndCtx() { if (SND.mode === "off") return null; if (!SND.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; try { SND.ctx = new AC(); } catch { return null; } } if (SND.ctx.state !== "running") SND.ctx.resume().catch(() => { }); return SND.ctx; }
@@ -1247,9 +1286,10 @@ function tone(c, t0, f, d, type, vol, f2) { const o = c.createOscillator(), g = 
 function webBeep(kind) { const c = sndCtx(); if (!c) return; const t = c.currentTime + .02; try { for (const [f, f2, du, ty, vol, st] of SOUNDS[kind]) tone(c, t + st, f, du, ty, vol * .6, f2 || undefined); } catch { } }
 function beep(kind) {
   if (kind === "err") navigator.vibrate?.([120, 60, 120]);
-  if (SND.mode === "off") return; const a = SND.el[kind];
-  if (!a) return webBeep(kind);
-  try { a.__want = true; a.muted = false; a.currentTime = 0; const p = a.play(); if (p && p.catch) p.catch(() => webBeep(kind)); } catch { webBeep(kind); }
+  if (SND.mode === "off") return; const pool = SND.el[kind];
+  if (!pool || !pool.length) return webBeep(kind);
+  const a = pool.find(x => x.paused || x.ended) || pool.reduce((p, q) => ((p.__t || 0) <= (q.__t || 0) ? p : q)); // ledig spelare, annars den som startade först
+  try { a.__want = true; a.__t = Date.now(); a.muted = false; if (!a.paused) a.pause(); a.currentTime = 0; const p = a.play(); if (p && p.catch) p.catch(() => webBeep(kind)); } catch { webBeep(kind); }
 }
 $("sndmode").value = SND.mode;
 $("sndmode").onchange = e => { SND.mode = e.target.value; try { localStorage.setItem("snd", SND.mode); } catch { } if (SND.mode !== "off") { SND.unlocked = false; sndUnlock(); beep("new"); } };
