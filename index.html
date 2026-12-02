@@ -108,6 +108,7 @@ h4{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:7px}
 .wtr>.th{display:flex;gap:8px;align-items:center;justify-content:space-between}
 .chips button.pl.sm{padding:5px 9px;font-size:13px;font-weight:600}
 .warnx{color:var(--bad);font-weight:600}
+#malts.pick{display:flex;flex-direction:column;gap:8px}#malts.pick button{width:100%;text-align:left;justify-content:flex-start}
 #prn{display:none}
 @media print{@page{size:A4;margin:0}html,body{background:#fff!important;margin:0;padding:0}body>*:not(#prn){display:none!important}#prn{display:block}}
 .lp{width:210mm;height:297mm;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr);page-break-after:always;break-after:page;box-sizing:border-box;padding:0}
@@ -189,9 +190,16 @@ h4{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:7px}
       <div class="row"><input type="text" id="manual" inputmode="numeric" placeholder="Serienummer"><button class="fit" id="addm">Spara</button></div>
     </div>
     <div class="card">
-      <h4><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>Varning vid serienummer</h4>
-      <div class="mut">Fråga innan sparning om serienumrets början jämfört med talet nedan uppfyller det villkor du väljer (t.ex. 66 och "lika med eller större än": 66xxxx och 67xxxx varnar, 15xxxx gör det inte). Tomt tal = ingen varning. Gäller bara den här enheten.</div>
-      <div class="row"><select id="lop" aria-label="Villkor"><option value="ge">Lika med eller större än</option><option value="gt">Större än</option><option value="eq">Lika med</option><option value="le">Lika med eller mindre än</option><option value="lt">Mindre än</option></select><input type="text" id="limit" inputmode="numeric" placeholder="T.ex. 66"></div>
+      <h4><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>Villkor för serienummer</h4>
+      <div class="mut">Lägg till villkor för serienummer som inte får förekomma. Bryter ett skannat lås mot ett villkor hörs felljudet och du får frågan om det ändå ska sparas. Serienumrets början jämförs med talet, lika många siffror. Exempel: "Lika med eller mindre än" och 65 betyder att lås som börjar på 65 eller lägre (t.ex. 65xxxx, 12xxxx) ger varning. Gäller bara den här enheten och det här projektet.</div>
+      <div id="rules"></div>
+      <div class="row"><select id="lop" aria-label="Villkor"><option value="le">Lika med eller mindre än</option><option value="lt">Mindre än</option><option value="eq">Lika med (börjar på)</option><option value="ge">Lika med eller större än</option><option value="gt">Större än</option></select><input type="text" id="limit" inputmode="numeric" placeholder="T.ex. 65"><button class="fit" id="ruleadd">Lägg till</button></div>
+    </div>
+    <div class="card">
+      <h4><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Ljud vid skanning</h4>
+      <div class="mut">Ett kort blipp för ett nytt lås, ett dubbelt lägre ljud när låset redan finns i listan och ett felljud när något är galet, till exempel att numret bryter mot ett villkor eller finns på varningslistan. Gäller bara den här enheten.</div>
+      <div class="row"><select id="sndmode" aria-label="Ljud"><option value="on">Ljud på</option><option value="loud">Ljud på – även när telefonen står på ljudlöst</option><option value="off">Ljud av</option></select></div>
+      <div class="row"><button class="sec" id="sndt1">Prova: nytt lås</button><button class="sec" id="sndt2">Prova: finns redan</button><button class="sec" id="sndt3">Prova: fel</button></div></div>
     </div>
     <div class="card">
       <h4><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16h.01"/></svg>Varningslista</h4>
@@ -216,8 +224,9 @@ h4{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:7px}
       <div class="row"><button id="sdims">Spara pallen</button><button class="sec fit" id="newpall2"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Ny pall</span></button></div>
       <div class="row"><button class="bad fit hide" id="delpal"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Radera</button></div></div>
     <div class="card" id="impcard"><h4><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Importera lås från Excel</h4>
-      <div class="mut">Lägg in lås som redan är inskannade (t.ex. från en tidigare Excel-lista) på en viss pall och våning. Serienumren hämtas från kolumnen "Serienummer" (annars första kolumnen). Finns kolumnerna "Datum och tid" och "Skannad av" följer de med. Låsen läggs på lediga platser i vanlig ordning: X 1 utmed Y, sedan nästa X. Lås som redan finns i projektet hoppas över.</div>
-      <div class="row"><label class="mut" style="flex:2">Pall<select id="ipal"></select></label><label class="mut">Våning<select id="iplan"></select></label></div>
+      <div class="mut">Lägg in lås som redan är inskannade (t.ex. från en tidigare Excel-lista) på en viss pall. När du har valt filen väljer du vilken våning låsen ska läggas på. Serienumren hämtas från kolumnen "Serienummer" (annars första kolumnen). Finns kolumnerna "Datum och tid" och "Skannad av" följer de med. Låsen läggs på lediga platser i vanlig ordning: X 1 utmed Y, sedan nästa X. Lås som redan finns i projektet hoppas över.</div>
+      <div class="row"><label class="mut" style="flex:2">Pall<select id="ipal"></select></label></div>
+      <div class="mut" id="ifree"></div>
       <div class="row"><button class="sec" id="iimp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 13l2 2 4-4"/></svg>Välj Excel-fil och importera</button></div>
       <input type="file" id="ifile" accept=".xlsx,.xls,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" class="hide"></div>
     <div class="card" id="rmcard"><h4><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Radera lås från våning eller pall</h4>
@@ -296,7 +305,7 @@ h4{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:7px}
 <script>
 // ====== FYLL I DINA UPPGIFTER FRÅN SUPABASE (Project Settings > API) ======
 const SUPABASE_URL = "https://hnjlebibxnkgxubtthff.supabase.co"; 
-const SUPABASE_KEY = "sb_publishable_XRFCx3Gk8xNV_gLJNIUCmA_433YnsFM";	
+const SUPABASE_KEY = "sb_publishable_XRFCx3Gk8xNV_gLJNIUCmA_433YnsFM";
 // Gratis nyckel från ocr.space/ocrapi (kommer via e-post). "helloworld" är en delad testnyckel med låg gräns.
 const OCR_SPACE_KEY = "helloworld";
 // ==========================================================================
@@ -333,7 +342,7 @@ async function processQr() {
 function show() {
   $("home").classList.toggle("hide", !!S.code);
   $("proj").classList.toggle("hide", !S.code);
-  if (S.code) { $("ptitle").textContent = S.pname; $("pcode").textContent = S.code; S.limit = localStorage.getItem("limit_" + S.code) || ""; $("limit").value = S.limit; S.lop = localStorage.getItem("limitop_" + S.code) || "ge"; $("lop").value = S.lop; loadWatch(); { const n = localStorage.getItem("next_" + S.code), c = localStorage.getItem("cur_" + S.code); S.next = n != null && n !== "" ? +n : null; S.cursor = c != null && c !== "" ? +c : null; } load().then(() => { initAct(); renderNext(); processQr(); }); subscribe(); startCam(); }
+  if (S.code) { $("ptitle").textContent = S.pname; $("pcode").textContent = S.code; S.rules = loadRules(); renderRules(); loadWatch(); { const n = localStorage.getItem("next_" + S.code), c = localStorage.getItem("cur_" + S.code); S.next = n != null && n !== "" ? +n : null; S.cursor = c != null && c !== "" ? +c : null; } load().then(() => { initAct(); renderNext(); processQr(); }); subscribe(); startCam(); }
   else { stopCam(); $("name").value = S.me; let n = 0; try { n = JSON.parse(localStorage.getItem(IS.key) || "[]").length; } catch { } if (n) toast(`${n} kod(er) från iPhone-skannern väntar – öppna ett projekt så sparas de`, 6000); }
 }
 function needName() { S.me = $("name").value.trim(); if (!S.me) { toast("Skriv ditt namn först"); return false; } localStorage.setItem("me", S.me); return true; }
@@ -450,7 +459,7 @@ function render() {
     cb.onchange = () => { cb.checked ? S.sel.add(r.id) : S.sel.delete(r.id); upd(); }; c.appendChild(cb);
     const s = document.createElement("td"); s.className = "s"; s.textContent = r.serial;
     if (counts[r.serial] > 1) { const d = document.createElement("span"); d.className = "badge dup"; d.textContent = "Dubblett"; s.appendChild(d); }
-    if (over(r.serial)) { const d = document.createElement("span"); d.className = "badge wr"; d.textContent = "Varning: gräns"; s.appendChild(d); }
+    if (over(r.serial)) { const d = document.createElement("span"); d.className = "badge wr"; d.textContent = "Bryter mot villkor"; s.appendChild(d); }
     if (watched(r.serial)) { const d = document.createElement("span"); d.className = "badge dup"; d.textContent = "Varningslista"; s.appendChild(d); }
     const t = document.createElement("td"); t.textContent = fmt(r.scanned_at);
     const b = document.createElement("td"); b.textContent = r.scanned_by || ""; b.className = "mut";
@@ -471,16 +480,17 @@ const typLen = () => { // vanligaste längden på redan sparade serienummer (0 =
 };
 async function save(serial, method, o = {}) {
   serial = String(serial).trim(); if (!serial) return;
-  const L = typLen(); let v = serial;
+  let v = serial;
   // en bekräftelse räcker; hoppas över bara för egen inskrivning utan varningar.
   // Rättas numret i rutan kontrolleras det nya numret mot varningslistan och gränsen innan det sparas.
   for (let first = true; ; first = false) {
-    const bad = over(v), wl = watched(v), dup = S.scans.some(r => r.serial === v), odd = L && /^\d+$/.test(v) && v.length !== L;
-    if (first ? (o.direct && !bad && !wl && !dup && !odd) : (!bad && !wl)) break;
-    const notes = [first && o.unsure && "Osäker läsning – jämför noga med låset.", dup && "Obs: serienumret finns redan i listan.", odd && `Obs: övriga lås har ${L} siffror, det här har ${v.length}. Saknas någon siffra?`].filter(Boolean).join(" ");
-    const warn = [wl && "Serienumret finns på din varningslista.", bad && `Serienumrets början ${OPS[S.lop || "ge"]} ${S.limit}.`].filter(Boolean).join(" ");
+    const bad = over(v), wl = watched(v), dup = S.scans.some(r => r.serial === v);
+    beep(bad || wl ? "err" : dup ? "dup" : "new"); // nytt lås / finns redan / fel (villkor eller varningslista)
+    if (first ? (o.direct && !bad && !wl && !dup) : (!bad && !wl)) break;
+    const notes = [first && o.unsure && "Osäker läsning – jämför noga med låset.", dup && "Obs: serienumret finns redan i listan."].filter(Boolean).join(" ");
+    const warn = [wl && "Serienumret finns på din varningslista.", bad && `Serienumret bryter mot villkoret: början ${bad.map(r => `${OPS[r.op]} ${r.v}`).join(" och ")}.`].filter(Boolean).join(" ");
     const r = await dialog(warn
-      ? { err: 1, title: wl ? "Varning: finns på varningslistan" : "Varning: träffar din gräns", text: `${warn} ${wl ? "Vill du verkligen lägga till serienumret i listan?" : "Vill du verkligen spara det?"} ${notes}`.trim(), yes: wl ? "Lägg till ändå" : "Spara ändå", value: v, alts: first && o.alts }
+      ? { err: 1, title: wl ? "Varning: finns på varningslistan" : "Varning: bryter mot ett villkor", text: `${warn} ${wl ? "Vill du verkligen lägga till serienumret i listan?" : "Vill du verkligen spara det?"} ${notes}`.trim(), yes: wl ? "Lägg till ändå" : "Spara ändå", value: v, alts: first && o.alts }
       : { title: "Kontrollera serienumret", text: notes || "Stämmer serienumret? Rätta det vid behov innan du sparar.", yes: "Spara", value: v, alts: o.alts });
     if (!r) return toast("Inte sparad", 1500);
     if (r === v) break; v = r;
@@ -514,9 +524,9 @@ async function save(serial, method, o = {}) {
     ({ error } = await db.from("scans").insert({ project_code: S.code, serial, method, scanned_by: S.me, slot }));
     if (!error || error.code !== "23505" || slot == null) break;
     const used = new Set((await freshSlots()).map(r => r.slot).filter(n => n != null)), b = pallOf(slot), o = base(b), end = o + capOf(b) - 1; slot = o; while (used.has(slot) && slot < end) slot++; // någon annan tog platsen just nu: nästa lediga på samma pall
-    if (used.has(slot)) return toast(`${palName(b)} blev full precis nu – välj en annan pall och skanna igen`, 5000);
+    if (used.has(slot)) { beep("err"); return toast(`${palName(b)} blev full precis nu – välj en annan pall och skanna igen`, 5000); }
   }
-  if (error) return toast(hint(error), 5000);
+  if (error) { beep("err"); return toast(hint(error), 5000); }
   if (target != null && slot === target) setNext(null);
   const cont = slot != null && (target != null || useCur);
   if (slot != null && S.dims) setAct(pallOf(slot)); // pallen du senast skannade till blir förval
@@ -1189,14 +1199,45 @@ $("readqr").onclick = async () => {
   } finally { S.busy = false; }
 };
 const OPS = { ge: "är lika med eller större än", gt: "är större än", eq: "är lika med", le: "är lika med eller mindre än", lt: "är mindre än" };
-function over(serial) { // jämför serienumrets början (lika många siffror som gränsen) med gränsen enligt valt villkor
-  const L = S.limit, op = S.lop || "ge"; if (!L) return false; const t = String(serial);
+S.rules = [];
+function loadRules() { // villkor per enhet och projekt; den gamla enskilda gränsen följer med som första villkor
+  try { const j = JSON.parse(localStorage.getItem("rules_" + S.code) || "null"); if (Array.isArray(j)) return j.filter(r => r && OPS[r.op] && /^\d+$/.test(r.v)); } catch { }
+  const L = localStorage.getItem("limit_" + S.code); return L && /^\d+$/.test(L) ? [{ op: localStorage.getItem("limitop_" + S.code) || "ge", v: L }] : [];
+}
+function saveRules() { try { localStorage.setItem("rules_" + S.code, JSON.stringify(S.rules)); localStorage.removeItem("limit_" + S.code); localStorage.removeItem("limitop_" + S.code); } catch { } }
+function hit1(r, serial) { const t = String(serial), L = r.v, op = r.op;
   if (!/^\d+$/.test(t)) return op === "eq" ? t.startsWith(L) : false;
   const a = Number(t.slice(0, L.length)), b = Number(L);
-  return op === "ge" ? a >= b : op === "gt" ? a > b : op === "eq" ? a === b : op === "le" ? a <= b : a < b;
+  return op === "ge" ? a >= b : op === "gt" ? a > b : op === "eq" ? a === b : op === "le" ? a <= b : a < b; }
+function over(serial) { const h = S.rules.filter(r => hit1(r, serial)); return h.length ? h : false; } // villkoren som serienumret bryter mot (false = inga)
+function renderRules() {
+  const el = $("rules"); if (!el) return;
+  el.innerHTML = S.rules.length ? S.rules.map((r, i) => `<div class="row" style="margin:6px 0"><span style="flex:1"><b>Varna om början ${esc(OPS[r.op])} ${esc(r.v)}</b><span class="mut"> · t.ex. ${esc(r.v)}${"x".repeat(Math.max(2, 6 - r.v.length))}</span></span><button class="sec fit" data-rdel="${i}" aria-label="Ta bort villkoret" style="color:var(--bad)">Ta bort</button></div>`).join("") : '<div class="mut" style="margin:6px 0">Inga villkor ännu.</div>';
 }
-$("lop").onchange = e => { S.lop = e.target.value; localStorage.setItem("limitop_" + S.code, S.lop); render(); };
-$("limit").oninput = e => { S.limit = e.target.value.replace(/\D/g, ""); localStorage.setItem("limit_" + S.code, S.limit); render(); };
+$("rules").onclick = e => { const b = e.target.closest("[data-rdel]"); if (!b) return; const r = S.rules.splice(+b.dataset.rdel, 1)[0]; saveRules(); renderRules(); render(); toast(`Villkoret "${OPS[r.op]} ${r.v}" borttaget`, 2500); };
+$("limit").oninput = e => { e.target.value = e.target.value.replace(/\D/g, ""); };
+$("ruleadd").onclick = () => { const v = $("limit").value.replace(/\D/g, ""), op = $("lop").value; if (!v) return toast("Skriv ett tal, t.ex. 65", 2500);
+  if (S.rules.some(r => r.op === op && r.v === v)) return toast("Villkoret finns redan", 2000);
+  S.rules.push({ op, v }); saveRules(); $("limit").value = ""; renderRules(); render(); toast(`Villkor tillagt: början ${OPS[op]} ${v}`, 2500); };
+// ---------- Ljud: blipp (nytt lås), dubbelton (finns redan), felljud ----------
+const SND = { ctx: null, mode: (() => { try { return localStorage.getItem("snd") || "on"; } catch { return "on"; } })() };
+function sndSession() { try { if (navigator.audioSession) navigator.audioSession.type = SND.mode === "loud" ? "playback" : "ambient"; } catch { } } // iPhone: "playback" hörs även på ljudlöst
+function sndCtx() { if (SND.mode === "off") return null; if (!SND.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; try { SND.ctx = new AC(); } catch { return null; } } if (SND.ctx.state !== "running") SND.ctx.resume().catch(() => { }); return SND.ctx; }
+for (const ev of ["pointerdown", "touchend", "keydown"]) addEventListener(ev, () => { if (SND.mode !== "off") { sndSession(); sndCtx(); } }, { passive: true, capture: true }); // ljudet låses upp vid första tryckningen (krav i Safari)
+function tone(c, t0, f, d, type, vol, f2) { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
+  g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .008); g.gain.setValueAtTime(vol, t0 + d * .6); g.gain.exponentialRampToValueAtTime(.0001, t0 + d); o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + d + .03); }
+function beep(kind) {
+  if (kind === "err") navigator.vibrate?.([120, 60, 120]);
+  const c = sndCtx(); if (!c) return; const t = c.currentTime + .02;
+  try {
+    if (kind === "new") tone(c, t, 1850, .11, "sine", .35); // kort ljust blipp
+    else if (kind === "dup") { tone(c, t, 740, .09, "triangle", .4); tone(c, t + .13, 740, .09, "triangle", .4); } // två lägre toner
+    else { tone(c, t, 330, .16, "square", .16, 260); tone(c, t + .19, 200, .34, "square", .16, 140); } // fallande surr
+  } catch { }
+}
+$("sndmode").value = SND.mode;
+$("sndmode").onchange = e => { SND.mode = e.target.value; try { localStorage.setItem("snd", SND.mode); } catch { } sndSession(); if (SND.mode !== "off") beep("new"); };
+$("sndt1").onclick = () => beep("new"); $("sndt2").onclick = () => beep("dup"); $("sndt3").onclick = () => beep("err");
 // ---------- Varningslista (serienummer som ska ge varning; sparas på enheten per projekt) ----------
 const wnorm = s => String(s).replace(/\s+/g, "").toUpperCase();
 function watched(serial) { return S.wset.has(wnorm(serial)); }
@@ -1268,26 +1309,25 @@ function dialog1(o) {
     $("dh").innerHTML = `@ICO@<span></span>`.replace("@ICO@", e ? `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>` : `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`); $("dh").lastChild.textContent = o.title;
     $("mt").textContent = o.text || "";
     const al = $("malts"); al.innerHTML = ""; al.classList.toggle("hide", !(o.alts && o.alts.length));
-    (o.alts || []).forEach(n => { const b = document.createElement("button"); b.className = "sec"; b.textContent = n; b.onclick = () => { v.value = n; }; al.appendChild(b); }); v.classList.toggle("hide", o.value == null); if (o.value != null) { v.value = o.value; setTimeout(() => v.focus(), 60); }
-    $("myes").textContent = o.yes; $("myes").className = e ? "bad" : ""; $("modal").classList.remove("hide");
-    const done = ok => { $("modal").classList.add("hide"); res(ok ? (o.value != null ? v.value.trim() : true) : null); };
+    (o.alts || []).forEach((n, i) => { const b = document.createElement("button"); b.className = "sec"; b.textContent = n; if (o.dis && o.dis[i]) b.disabled = true; b.onclick = () => { if (o.pick) { $("modal").classList.add("hide"); $("myes").classList.remove("hide"); al.classList.remove("pick"); res(i); } else v.value = n; }; al.appendChild(b); }); al.classList.toggle("pick", !!o.pick); $("myes").classList.toggle("hide", !!o.pick); // pick: tryck på ett alternativ för att välja v.classList.toggle("hide", o.value == null); if (o.value != null) { v.value = o.value; setTimeout(() => v.focus(), 60); }
+    $("myes").textContent = o.yes; $("myes").className = e ? "bad" : ""; if (o.pick) $("myes").classList.add("hide"); $("modal").classList.remove("hide");
+    const done = ok => { $("modal").classList.add("hide"); $("myes").classList.remove("hide"); al.classList.remove("pick"); res(ok ? (o.value != null ? v.value.trim() : true) : null); };
     $("mno").onclick = () => done(false); $("myes").onclick = () => done(true); v.onkeydown = ev => { if (ev.key === "Enter") done(true); };
   });
 }
 // ---------- Importera redan inskannade lås från Excel till vald pall och våning ----------
 S.ipal = null; S.iplan = null; // valen i importrutan (pallens id och våning)
 function renderImp() {
-  const ps = $("ipal"), pl = $("iplan"); if (!ps) return;
+  const ps = $("ipal"); if (!ps) return;
   $("iimp").disabled = !S.pals.length;
-  if (!S.pals.length) { ps.innerHTML = '<option>Skapa en pall först</option>'; pl.innerHTML = ""; return; }
+  if (!S.pals.length) { ps.innerHTML = '<option>Skapa en pall först</option>'; $("ifree").textContent = ""; return; }
   let k = S.ipal != null ? kOf(S.ipal) : 0; if (!k) k = (S.pall || 0) + 1; if (!S.pals[k - 1]) k = 1;
   const used = new Set(S.scans.map(r => r.slot).filter(x => x != null));
   ps.innerHTML = opts(S.pals.map((d, i) => [String(i + 1), `${palName(i + 1)}${whTxt(i + 1)}${d.u ? " · storlek väljs först" : ""}`]), String(k));
-  const d = palAt(k), nz = d.u ? 1 : d.z, z = clamp(S.iplan || 1, 1, nz);
-  pl.innerHTML = opts(Array.from({ length: nz }, (_, i) => { if (d.u) return ["1", "Väljs efter storleken"]; let f = 0; for (let x = 1; x <= d.x; x++) for (let y = 1; y <= d.y; y++) if (!used.has(slotOf(k, i + 1, x, y))) f++; return [String(i + 1), `Våning ${i + 1} · ${f} lediga av ${d.x * d.y}`]; }), String(z));
+  const d = palAt(k); if (d.u) { $("ifree").textContent = "Backens storlek väljs först, sedan våningen."; return; }
+  $("ifree").textContent = "Lediga platser: " + Array.from({ length: d.z }, (_, i) => { let f = 0; for (let x = 1; x <= d.x; x++) for (let y = 1; y <= d.y; y++) if (!used.has(slotOf(k, i + 1, x, y))) f++; return `våning ${i + 1}: ${f} av ${d.x * d.y}`; }).join(" · ");
 }
-$("ipal").onchange = () => { const k = +$("ipal").value; S.ipal = S.pals[k - 1] ? S.pals[k - 1].id : null; S.iplan = 1; renderImp(); };
-$("iplan").onchange = () => { S.iplan = +$("iplan").value; };
+$("ipal").onchange = () => { const k = +$("ipal").value; S.ipal = S.pals[k - 1] ? S.pals[k - 1].id : null; renderImp(); };
 function importRows(ws) { // [{serial, at, by}] uppifrån och ner; datum och "skannad av" följer med om kolumnerna finns
   const sers = sheetSerials(ws); if (!ws || !ws["!ref"]) return [];
   const rg = XLSX.utils.decode_range(ws["!ref"]), txt = (r, c) => { const x = ws[XLSX.utils.encode_cell({ r, c })]; return x && x.v != null ? String(x.w ?? x.v).trim() : ""; };
@@ -1311,23 +1351,31 @@ $("iimp").onclick = async () => {
 $("ifile").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   let rows; try { const wb = XLSX.read(await f.arrayBuffer(), { type: "array", raw: true }); rows = importRows(wb.Sheets[wb.SheetNames[0]]); } catch (err) { return toast("Kunde inte läsa filen: " + err.message, 4000); }
-  const k = kOf(S.ipal) || +$("ipal").value || 1, d = palAt(k), z0 = clamp(+$("iplan").value || 1, 1, d.z), name = palName(k);
+  const k = kOf(S.ipal) || +$("ipal").value || 1, d = palAt(k), name = palName(k);
   // dubbletter: i filen och i projektet
   const have = new Set(S.scans.map(r => r.serial)), inFile = new Set(); let dupP = 0, dupF = 0;
   rows = rows.filter(r => { if (have.has(r.serial)) { dupP++; return false; } if (inFile.has(r.serial)) { dupF++; return false; } inFile.add(r.serial); return true; });
   if (!rows.length) return toast(dupP || dupF ? `Inga nya lås – alla ${dupP + dupF} fanns redan` : "Hittade inga serienummer i filen", 4000);
   const used = new Set((await freshSlots()).map(r => r.slot).filter(x => x != null));
   const freeOn = z => { const a = []; for (let x = 1; x <= d.x; x++) for (let y = 1; y <= d.y; y++) { const sl = slotOf(k, z, x, y); if (!used.has(sl)) a.push(sl); } return a; };
-  let slots = freeOn(z0);
-  if (!slots.length && z0 >= d.z) return dialog({ err: 1, title: `Våning ${z0} är full`, text: `Det finns ingen ledig plats på våning ${z0} på ${name}. Välj en annan våning eller pall.`, yes: "OK" });
-  if (rows.length > slots.length) {
-    const up = []; for (let z = z0 + 1; z <= d.z; z++) up.push(...freeOn(z));
-    if (up.length && await dialog({ title: "Får inte plats på våningen", text: `Våning ${z0} på ${name} har ${slots.length} lediga platser men listan har ${rows.length} nya lås. Lägga resten på våning ${z0 + 1}${d.z > z0 + 1 ? `–${d.z}` : ""} (${up.length} lediga)?`, yes: "Ja, fortsätt uppåt" })) slots = slots.concat(up);
-    if (!slots.length) return toast("Inga lediga platser", 3000);
+  // välj våning själv; får låsen inte plats väljer du var resten ska läggas
+  const fr = Array.from({ length: d.z }, (_, i) => freeOn(i + 1)), plan = [];
+  if (!fr.some(a => a.length)) return dialog({ err: 1, title: `${name} är full`, text: `Det finns ingen ledig plats på ${name}. Välj en annan pall.`, yes: "OK" });
+  let slots = [];
+  for (let left = rows.length; left > 0;) {
+    const cand = fr.map((a, i) => [i + 1, a.length]).filter(([z]) => !plan.includes(z));
+    if (!cand.some(c => c[1])) break;
+    const first = !plan.length, pick = await dialog({ pick: true, title: first ? `Vilken våning på ${name}?` : `${left} lås får inte plats på våning ${plan.join(", ")}`,
+      text: first ? `${rows.length} nya lås i filen. Tryck på våningen där de ska läggas.${dupP + dupF ? ` (${dupP + dupF} dubbletter hoppas över.)` : ""}` : `Välj var resten ska läggas, eller importera bara de ${slots.length} som får plats.`,
+      alts: [...cand.map(([z, f]) => `Våning ${z} · ${f} lediga${f >= left ? "" : f ? ` (rymmer ${f} av ${left})` : " – full"}`), ...(first ? [] : [`Importera bara ${slots.length} lås`])], dis: cand.map(c => !c[1]), yes: "" });
+    if (typeof pick !== "number") return; if (pick >= cand.length) break;
+    const z = cand[pick][0]; plan.push(z); slots = slots.concat(fr[z - 1]); left = rows.length - slots.length;
   }
+  if (!slots.length) return;
+  const z0 = plan[0];
   const n = Math.min(rows.length, slots.length), rest = rows.length - n, wl = rows.slice(0, n).filter(r => watched(r.serial)).length;
   const first = pos(slots[0]), last = pos(slots[n - 1]);
-  const ok = await dialog({ err: rest > 0 || wl > 0, title: `Importera ${n} lås till ${name}?`, text: [`${n} lås läggs på ${name}${whTxt(k)}, från X${first.x} Y${first.y} V${first.z} till X${last.x} Y${last.y} V${last.z}.`, rest && `${rest} lås får inte plats och importeras inte (första: ${rows[n].serial}).`, dupP && `${dupP} fanns redan i projektet och hoppas över.`, dupF && `${dupF} stod flera gånger i filen och tas bara med en gång.`, wl && `Obs: ${wl} av låsen finns på varningslistan.`].filter(Boolean).join(" "), yes: `Importera ${n} lås` });
+  const ok = await dialog({ err: rest > 0 || wl > 0, title: `Importera ${n} lås till ${name}?`, text: [`${n} lås läggs på ${name}${whTxt(k)}, våning ${[...new Set(slots.slice(0, n).map(sl => pos(sl).z))].join(" + ")}: från X${first.x} Y${first.y} V${first.z} till X${last.x} Y${last.y} V${last.z}.`, rest && `${rest} lås får inte plats och importeras inte (första: ${rows[n].serial}).`, dupP && `${dupP} fanns redan i projektet och hoppas över.`, dupF && `${dupF} stod flera gånger i filen och tas bara med en gång.`, wl && `Obs: ${wl} av låsen finns på varningslistan.`].filter(Boolean).join(" "), yes: `Importera ${n} lås` });
   if (!ok) return;
   toast(`Importerar ${n} lås …`, 60000);
   const recs = rows.slice(0, n).map((r, i) => ({ project_code: S.code, serial: r.serial, method: "Import", scanned_by: r.by || S.me, slot: slots[i], ...(r.at ? { scanned_at: r.at } : {}) }));
@@ -1343,7 +1391,7 @@ $("ifile").onchange = async e => {
   }
   await load();
   if (failed.length) dialog({ err: 1, title: `${done} av ${n} lås importerade`, text: `${failed.length} kunde inte sparas: ${failed.slice(0, 10).join(", ")}${failed.length > 10 ? " …" : ""}. Försök igen med samma fil – de som redan finns hoppas över.`, yes: "OK" });
-  else toast(`${done} lås importerade till ${name}, våning ${z0}${last.z !== z0 ? `–${last.z}` : ""}${rest ? ` · ${rest} fick inte plats` : ""}`, 4500);
+  else toast(`${done} lås importerade till ${name}, våning ${plan.filter(z => slots.slice(0, n).some(sl => pos(sl).z === z)).join(" + ")}${rest ? ` · ${rest} fick inte plats` : ""}`, 4500);
 };
 // ---------- Radera alla lås på en våning eller en hel pall (pallen finns kvar) ----------
 S.rpal = null; S.rplan = 0; // 0 = alla våningar
