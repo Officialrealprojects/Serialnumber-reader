@@ -197,8 +197,8 @@ h4{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:7px}
     </div>
     <div class="card">
       <h4><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Ljud vid skanning</h4>
-      <div class="mut">Ett kort blipp för ett nytt lås, ett dubbelt lägre ljud när låset redan finns i listan och ett felljud när något är galet, till exempel att numret bryter mot ett villkor eller finns på varningslistan. Gäller bara den här enheten.</div>
-      <div class="row"><select id="sndmode" aria-label="Ljud"><option value="on">Ljud på</option><option value="loud">Ljud på – även när telefonen står på ljudlöst</option><option value="off">Ljud av</option></select></div>
+      <div class="mut">Ett kort blipp för ett nytt lås, ett dubbelt lägre ljud när låset redan finns i listan och ett felljud när något är galet, till exempel att numret bryter mot ett villkor eller finns på varningslistan. Gäller bara den här enheten. På iPhone måste man trycka en gång någonstans på sidan efter att den öppnats innan ljud får spelas. Ljuden hörs även när telefonen står på ljudlöst, men musik som spelas samtidigt kan pausas.</div>
+      <div class="row"><select id="sndmode" aria-label="Ljud"><option value="on">Ljud på</option><option value="off">Ljud av</option></select></div>
       <div class="row"><button class="sec" id="sndt1">Prova: nytt lås</button><button class="sec" id="sndt2">Prova: finns redan</button><button class="sec" id="sndt3">Prova: fel</button></div></div>
     </div>
     <div class="card">
@@ -305,7 +305,7 @@ h4{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:7px}
 <script>
 // ====== FYLL I DINA UPPGIFTER FRÅN SUPABASE (Project Settings > API) ======
 const SUPABASE_URL = "https://hnjlebibxnkgxubtthff.supabase.co"; 
-const SUPABASE_KEY = "sb_publishable_XRFCx3Gk8xNV_gLJNIUCmA_433YnsFM";
+const SUPABASE_KEY = "sb_publishable_XRFCx3Gk8xNV_gLJNIUCmA_433YnsFM";	
 // Gratis nyckel från ocr.space/ocrapi (kommer via e-post). "helloworld" är en delad testnyckel med låg gräns.
 const OCR_SPACE_KEY = "helloworld";
 // ==========================================================================
@@ -485,7 +485,7 @@ async function save(serial, method, o = {}) {
   // Rättas numret i rutan kontrolleras det nya numret mot varningslistan och gränsen innan det sparas.
   for (let first = true; ; first = false) {
     const bad = over(v), wl = watched(v), dup = S.scans.some(r => r.serial === v);
-    beep(bad || wl ? "err" : dup ? "dup" : "new"); // nytt lås / finns redan / fel (villkor eller varningslista)
+    if (first || bad || wl) beep(bad || wl ? "err" : dup ? "dup" : "new"); // nytt lås / finns redan / fel (villkor eller varningslista); rättat nummer låter bara om det är fel
     if (first ? (o.direct && !bad && !wl && !dup) : (!bad && !wl)) break;
     const notes = [first && o.unsure && "Osäker läsning – jämför noga med låset.", dup && "Obs: serienumret finns redan i listan."].filter(Boolean).join(" ");
     const warn = [wl && "Serienumret finns på din varningslista.", bad && `Serienumret bryter mot villkoret: början ${bad.map(r => `${OPS[r.op]} ${r.v}`).join(" och ")}.`].filter(Boolean).join(" ");
@@ -1220,23 +1220,39 @@ $("ruleadd").onclick = () => { const v = $("limit").value.replace(/\D/g, ""), op
   if (S.rules.some(r => r.op === op && r.v === v)) return toast("Villkoret finns redan", 2000);
   S.rules.push({ op, v }); saveRules(); $("limit").value = ""; renderRules(); render(); toast(`Villkor tillagt: början ${OPS[op]} ${v}`, 2500); };
 // ---------- Ljud: blipp (nytt lås), dubbelton (finns redan), felljud ----------
-const SND = { ctx: null, mode: (() => { try { return localStorage.getItem("snd") || "on"; } catch { return "on"; } })() };
-function sndSession() { try { if (navigator.audioSession) navigator.audioSession.type = SND.mode === "loud" ? "playback" : "ambient"; } catch { } } // iPhone: "playback" hörs även på ljudlöst
+const SND = { ctx: null, el: {}, unlocked: false, mode: (() => { try { const m = localStorage.getItem("snd"); return m === "off" ? "off" : "on"; } catch { return "on"; } })() };
+// Ljuden skapas som korta WAV-klipp i telefonen och spelas som media (hörs även på ljudlöst på iPhone). Web Audio används bara som reserv.
+const SOUNDS = { new: [[1850, 0, .11, "sine", .55, 0]], dup: [[740, 0, .09, "triangle", .75, 0], [740, 0, .09, "triangle", .75, .13]], err: [[330, 260, .16, "square", .28, 0], [200, 140, .34, "square", .28, .19]] };
+function wavUrl(parts) {
+  const sr = 22050, len = Math.ceil(sr * (Math.max(...parts.map(p => p[5] + p[2])) + .03)), d = new Float32Array(len);
+  for (const [f, f2, du, ty, vol, st] of parts) { const n0 = Math.floor(st * sr), n = Math.floor(du * sr); let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / n, fr = f2 ? f * Math.pow(f2 / f, t) : f; ph += 2 * Math.PI * fr / sr;
+      const x = ty === "square" ? (Math.sin(ph) >= 0 ? 1 : -1) : ty === "triangle" ? 2 / Math.PI * Math.asin(Math.sin(ph)) : Math.sin(ph);
+      const env = Math.min(1, i / (sr * .006)) * (t < .6 ? 1 : Math.max(0, 1 - (t - .6) / .4)); if (n0 + i < len) d[n0 + i] += x * env * vol; } }
+  const buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + len * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, len * 2, true);
+  for (let i = 0; i < len; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 32767, true);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+try { for (const k in SOUNDS) { const a = new Audio(wavUrl(SOUNDS[k])); a.preload = "auto"; SND.el[k] = a; } } catch (e) { console.warn("ljud", e); }
+function sndUnlock() { // Safari kräver att varje ljud startas en gång vid en tryckning; därefter kan de spelas när ett lås skannas
+  if (SND.unlocked || SND.mode === "off") return; SND.unlocked = true;
+  for (const a of Object.values(SND.el)) { a.muted = true; a.__want = false; const p = a.play(); if (p && p.then) p.then(() => { if (!a.__want) { a.pause(); a.currentTime = 0; } a.muted = false; }).catch(() => { a.muted = false; SND.unlocked = false; }); else a.muted = false; }
+  sndCtx();
+}
 function sndCtx() { if (SND.mode === "off") return null; if (!SND.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; try { SND.ctx = new AC(); } catch { return null; } } if (SND.ctx.state !== "running") SND.ctx.resume().catch(() => { }); return SND.ctx; }
-for (const ev of ["pointerdown", "touchend", "keydown"]) addEventListener(ev, () => { if (SND.mode !== "off") { sndSession(); sndCtx(); } }, { passive: true, capture: true }); // ljudet låses upp vid första tryckningen (krav i Safari)
+for (const ev of ["touchend", "click", "keydown"]) addEventListener(ev, sndUnlock, { passive: true, capture: true });
 function tone(c, t0, f, d, type, vol, f2) { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
   g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .008); g.gain.setValueAtTime(vol, t0 + d * .6); g.gain.exponentialRampToValueAtTime(.0001, t0 + d); o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + d + .03); }
+function webBeep(kind) { const c = sndCtx(); if (!c) return; const t = c.currentTime + .02; try { for (const [f, f2, du, ty, vol, st] of SOUNDS[kind]) tone(c, t + st, f, du, ty, vol * .6, f2 || undefined); } catch { } }
 function beep(kind) {
   if (kind === "err") navigator.vibrate?.([120, 60, 120]);
-  const c = sndCtx(); if (!c) return; const t = c.currentTime + .02;
-  try {
-    if (kind === "new") tone(c, t, 1850, .11, "sine", .35); // kort ljust blipp
-    else if (kind === "dup") { tone(c, t, 740, .09, "triangle", .4); tone(c, t + .13, 740, .09, "triangle", .4); } // två lägre toner
-    else { tone(c, t, 330, .16, "square", .16, 260); tone(c, t + .19, 200, .34, "square", .16, 140); } // fallande surr
-  } catch { }
+  if (SND.mode === "off") return; const a = SND.el[kind];
+  if (!a) return webBeep(kind);
+  try { a.__want = true; a.muted = false; a.currentTime = 0; const p = a.play(); if (p && p.catch) p.catch(() => webBeep(kind)); } catch { webBeep(kind); }
 }
 $("sndmode").value = SND.mode;
-$("sndmode").onchange = e => { SND.mode = e.target.value; try { localStorage.setItem("snd", SND.mode); } catch { } sndSession(); if (SND.mode !== "off") beep("new"); };
+$("sndmode").onchange = e => { SND.mode = e.target.value; try { localStorage.setItem("snd", SND.mode); } catch { } if (SND.mode !== "off") { SND.unlocked = false; sndUnlock(); beep("new"); } };
 $("sndt1").onclick = () => beep("new"); $("sndt2").onclick = () => beep("dup"); $("sndt3").onclick = () => beep("err");
 // ---------- Varningslista (serienummer som ska ge varning; sparas på enheten per projekt) ----------
 const wnorm = s => String(s).replace(/\s+/g, "").toUpperCase();
@@ -1309,7 +1325,8 @@ function dialog1(o) {
     $("dh").innerHTML = `@ICO@<span></span>`.replace("@ICO@", e ? `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>` : `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`); $("dh").lastChild.textContent = o.title;
     $("mt").textContent = o.text || "";
     const al = $("malts"); al.innerHTML = ""; al.classList.toggle("hide", !(o.alts && o.alts.length));
-    (o.alts || []).forEach((n, i) => { const b = document.createElement("button"); b.className = "sec"; b.textContent = n; if (o.dis && o.dis[i]) b.disabled = true; b.onclick = () => { if (o.pick) { $("modal").classList.add("hide"); $("myes").classList.remove("hide"); al.classList.remove("pick"); res(i); } else v.value = n; }; al.appendChild(b); }); al.classList.toggle("pick", !!o.pick); $("myes").classList.toggle("hide", !!o.pick); // pick: tryck på ett alternativ för att välja v.classList.toggle("hide", o.value == null); if (o.value != null) { v.value = o.value; setTimeout(() => v.focus(), 60); }
+    (o.alts || []).forEach((n, i) => { const b = document.createElement("button"); b.className = "sec"; b.textContent = n; if (o.dis && o.dis[i]) b.disabled = true; b.onclick = () => { if (o.pick) { $("modal").classList.add("hide"); $("myes").classList.remove("hide"); al.classList.remove("pick"); res(i); } else v.value = n; }; al.appendChild(b); }); al.classList.toggle("pick", !!o.pick); $("myes").classList.toggle("hide", !!o.pick); // pick: tryck på ett alternativ för att välja
+    v.value = ""; v.classList.toggle("hide", o.value == null); if (o.value != null) { v.value = o.value; setTimeout(() => v.focus(), 60); }
     $("myes").textContent = o.yes; $("myes").className = e ? "bad" : ""; if (o.pick) $("myes").classList.add("hide"); $("modal").classList.remove("hide");
     const done = ok => { $("modal").classList.add("hide"); $("myes").classList.remove("hide"); al.classList.remove("pick"); res(ok ? (o.value != null ? v.value.trim() : true) : null); };
     $("mno").onclick = () => done(false); $("myes").onclick = () => done(true); v.onkeydown = ev => { if (ev.key === "Enter") done(true); };
